@@ -1,0 +1,17 @@
+# 统一入口启用后，实验四的两个 Web 服务只保留集群内地址。
+# 保持原有 selector、端口和 DNS，不指定原来的 nodePort。
+apiVersion: v1
+kind: Service
+metadata: {name: flask-service, namespace: default}
+spec:
+  type: ClusterIP
+  selector: {app: flask-app}
+  ports: [{protocol: TCP, port: 80, targetPort: 5000}]
+---
+apiVersion: v1
+kind: Service
+metadata: {name: nginx-gateway, namespace: default}
+spec:
+  type: ClusterIP
+  selector: {app: nginx-gateway}
+  ports: [{protocol: TCP, port: 80, targetPort: 80}]

@@ -1,0 +1,67 @@
+# 原始 delivery-app:v1 保持不变。用 ConfigMap 提供指标及独立的存活检查。
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: flask-app
+  namespace: default
+  labels: {app: flask-app}
+spec:
+  replicas: 2
+  selector:
+    matchLabels: {app: flask-app}
+  strategy:
+    type: RollingUpdate
+    rollingUpdate: {maxUnavailable: 0, maxSurge: 1}
+  template:
+    metadata:
+      labels: {app: flask-app}
+    spec:
+      automountServiceAccountToken: false
+      terminationGracePeriodSeconds: 8
+      containers:
+      - name: flask
+        image: delivery-lab-wsgi:3.0.2
+        imagePullPolicy: IfNotPresent
+        # shell 作为 PID 1 转发终止信号。演示只挂起进程文件所指的 Python 子进程。
+        command: ["/bin/sh","-ec"]
+        args:
+        - |
+          python -B /course/observe.py &
+          child=$!
+          echo "$child" >/tmp/flask.pid
+          trap 'kill -CONT "$child" 2>/dev/null || true; kill -TERM "$child" 2>/dev/null || true; wait "$child" || true; exit 0' TERM INT
+          wait "$child"
+        envFrom:
+        - configMapRef: {name: flask-config}
+        - secretRef: {name: flask-secret, optional: true}
+        env:
+        - {name: COURSE_SERVER, value: waitress}
+        - name: HOSTNAME
+          valueFrom: {fieldRef: {fieldPath: metadata.name}}
+        resources:
+          requests: {cpu: 100m, memory: 128Mi}
+          limits: {cpu: 500m, memory: 256Mi}
+        ports:
+        - {name: http, containerPort: 5000}
+        - {name: metrics, containerPort: 9101}
+        # 没有连通 Redis 就不转发新请求。Redis 短时波动不会引发所有 Flask 重启。
+        readinessProbe:
+          httpGet: {path: /health, port: http}
+          initialDelaySeconds: 3
+          periodSeconds: 3
+          timeoutSeconds: 1
+          failureThreshold: 2
+        livenessProbe:
+          httpGet: {path: /live, port: http}
+          initialDelaySeconds: 15
+          periodSeconds: 10
+          timeoutSeconds: 2
+          failureThreshold: 3
+          terminationGracePeriodSeconds: 5
+        volumeMounts:
+        - name: observer
+          mountPath: /course
+          readOnly: true
+      volumes:
+      - name: observer
+        configMap: {name: delivery-observer}

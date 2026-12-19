@@ -1,0 +1,22 @@
+# 本地运行数据和凭据不进入交付分支
+__pycache__/
+*.py[cod]
+*.log
+*.tsv*
+*.csv
+*.png
+*.pdf
+*.doc*
+*.env
+*.key
+*.pem
+*.crt
+*.rdb
+*.aof
+*.whl
+*.tar*
+kubeconfig
+secret*.yaml
+artifacts/
+results/
+.venv/

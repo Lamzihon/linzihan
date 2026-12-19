@@ -1,0 +1,44 @@
+# 在实验四的 Redis Deployment 上增加持久化、就绪检查和单写者保护。
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: redis
+  namespace: default
+  labels: {app: redis}
+spec:
+  replicas: 1
+  # PVC 只有一个 Redis 写入者。新旧实例不同时写同一组 AOF。
+  strategy: {type: Recreate}
+  selector:
+    matchLabels: {app: redis}
+  template:
+    metadata:
+      labels: {app: redis}
+    spec:
+      automountServiceAccountToken: false
+      containers:
+      - name: redis
+        image: redis:7-alpine
+        imagePullPolicy: IfNotPresent
+        args: ["redis-server","--dir","/data","--appendonly","yes","--appendfsync","everysec","--save","60","1"]
+        ports: [{name: redis, containerPort: 6379}]
+        readinessProbe:
+          exec: {command: ["redis-cli","ping"]}
+          periodSeconds: 3
+          timeoutSeconds: 2
+        resources:
+          requests: {cpu: 25m, memory: 32Mi}
+          limits: {memory: 256Mi}
+        volumeMounts:
+        - {name: redis-data, mountPath: /data}
+      volumes:
+      - name: redis-data
+        persistentVolumeClaim: {claimName: redis-pvc}
+---
+# Redis 只为集群内的快递系统提供服务。
+apiVersion: v1
+kind: Service
+metadata: {name: redis-service, namespace: default}
+spec:
+  selector: {app: redis}
+  ports: [{port: 6379, targetPort: 6379}]

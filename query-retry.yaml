@@ -1,0 +1,26 @@
+# 仅为幂等的查询设置单次切换。客户端实验上限 1.6 s，首个上游读超时设为 1 s。
+# 保留主 Ingress 的 / 路径。仅本文件中的精确 /query 命中两次尝试规则。
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: delivery-query-retry
+  namespace: default
+  annotations:
+    nginx.ingress.kubernetes.io/ssl-redirect: "false"
+    nginx.ingress.kubernetes.io/proxy-read-timeout: "1"
+    nginx.ingress.kubernetes.io/proxy-connect-timeout: "1"
+    nginx.ingress.kubernetes.io/proxy-next-upstream: "error timeout http_502 http_503 http_504"
+    nginx.ingress.kubernetes.io/proxy-next-upstream-tries: "2"
+    nginx.ingress.kubernetes.io/proxy-next-upstream-timeout: "2"
+spec:
+  ingressClassName: nginx
+  rules:
+  - host: delivery.example.com
+    http:
+      paths:
+      - path: /query
+        pathType: Exact
+        backend:
+          service:
+            name: flask-service
+            port: {number: 80}

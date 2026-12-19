@@ -1,0 +1,764 @@
+{
+  "uid": "delivery-lab",
+  "id": null,
+  "title": "快递取件系统 · 负载与弹性",
+  "description": "同一域名下的一次请求如何分配到不同的 Flask 副本",
+  "tags": [
+    "Kubernetes",
+    "Flask"
+  ],
+  "version": 1,
+  "schemaVersion": 38,
+  "editable": false,
+  "timezone": "Asia/Shanghai",
+  "refresh": "5s",
+  "time": {
+    "from": "now-15m",
+    "to": "now"
+  },
+  "timepicker": {
+    "refresh_intervals": [
+      "5s",
+      "10s",
+      "30s",
+      "1m",
+      "5m"
+    ]
+  },
+  "templating": {
+    "list": []
+  },
+  "annotations": {
+    "list": []
+  },
+  "panels": [
+    {
+      "id": 1,
+      "title": "Flask  /  采集在线数",
+      "description": "成功采集指标的 Pod 数量。业务就绪状态以 Kubernetes 为准。",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "course-prom"
+      },
+      "type": "stat",
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "h": 4,
+        "w": 6
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "decimals": 0,
+          "min": 0,
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "light-blue"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "value": null,
+                "color": "green"
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "values": false,
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": ""
+        },
+        "colorMode": "value",
+        "graphMode": "area",
+        "justifyMode": "auto",
+        "orientation": "horizontal",
+        "textMode": "value"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum(up{job=\"delivery\"})",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "course-prom"
+          },
+          "editorMode": "code",
+          "legendFormat": "在线",
+          "range": true,
+          "interval": "5s"
+        }
+      ]
+    },
+    {
+      "id": 2,
+      "title": "业务吞吐  /  每秒请求",
+      "description": "近 1 分钟所有已处理业务响应的平均速率，排除健康检查。",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "course-prom"
+      },
+      "type": "stat",
+      "gridPos": {
+        "x": 6,
+        "y": 0,
+        "h": 4,
+        "w": 6
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "reqps",
+          "decimals": 1,
+          "min": 0,
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "green"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "value": null,
+                "color": "green"
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "values": false,
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": ""
+        },
+        "colorMode": "value",
+        "graphMode": "area",
+        "justifyMode": "auto",
+        "orientation": "horizontal",
+        "textMode": "value"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum(rate(delivery_http_requests_total{job=\"delivery\"}[1m]))",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "course-prom"
+          },
+          "editorMode": "code",
+          "legendFormat": "响应",
+          "range": true,
+          "interval": "5s"
+        }
+      ]
+    },
+    {
+      "id": 3,
+      "title": "节点 CPU  /  非空闲占比",
+      "description": "虚拟机内四个逻辑处理器的平均非空闲时间比例。",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "course-prom"
+      },
+      "type": "stat",
+      "gridPos": {
+        "x": 12,
+        "y": 0,
+        "h": 4,
+        "w": 6
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percent",
+          "decimals": 1,
+          "min": 0,
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "orange"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "value": null,
+                "color": "green"
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "values": false,
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": ""
+        },
+        "colorMode": "value",
+        "graphMode": "area",
+        "justifyMode": "auto",
+        "orientation": "horizontal",
+        "textMode": "value"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "100 * (1 - avg(rate(node_cpu_seconds_total{job=\"node-exporter\",mode=\"idle\"}[1m])))",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "course-prom"
+          },
+          "editorMode": "code",
+          "legendFormat": "节点",
+          "range": true,
+          "interval": "5s"
+        }
+      ]
+    },
+    {
+      "id": 4,
+      "title": "非 2xx  /  每秒响应",
+      "description": "仅计 Flask 已返回的非 2xx 响应，用户端超时以压测记录为准。",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "course-prom"
+      },
+      "type": "stat",
+      "gridPos": {
+        "x": 18,
+        "y": 0,
+        "h": 4,
+        "w": 6
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "reqps",
+          "decimals": 2,
+          "min": 0,
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "purple"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "value": null,
+                "color": "green"
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "values": false,
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": ""
+        },
+        "colorMode": "value",
+        "graphMode": "area",
+        "justifyMode": "auto",
+        "orientation": "horizontal",
+        "textMode": "value"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum(rate(delivery_http_requests_total{job=\"delivery\",result=\"other\"}[1m]))",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "course-prom"
+          },
+          "editorMode": "code",
+          "legendFormat": "非 2xx",
+          "range": true,
+          "interval": "5s"
+        }
+      ]
+    },
+    {
+      "id": 5,
+      "title": "01   CPU 用量  ·  各副本",
+      "description": "按当前容器 ID 过滤，1 核等于 1000 m。图例为 Pod 名称末五位。",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "course-prom"
+      },
+      "type": "timeseries",
+      "gridPos": {
+        "x": 0,
+        "y": 4,
+        "h": 9,
+        "w": 12
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "suffix: m",
+          "decimals": 1,
+          "min": 0,
+          "color": {
+            "mode": "palette-classic"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "value": null,
+                "color": "green"
+              }
+            ]
+          },
+          "custom": {
+            "axisLabel": "",
+            "axisPlacement": "auto",
+            "drawStyle": "line",
+            "fillOpacity": 10,
+            "gradientMode": "none",
+            "lineInterpolation": "linear",
+            "lineWidth": 2,
+            "pointSize": 3,
+            "showPoints": "never",
+            "spanNulls": false,
+            "stacking": {
+              "mode": "none",
+              "group": "A"
+            }
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true,
+          "calcs": []
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "label_replace((1000 * sum by(pod) (rate(container_cpu_usage_seconds_total{namespace=\"default\",pod=~\"flask-app-.*\",container=\"flask\"}[1m]) and on(id,pod) container_start_time_seconds{namespace=\"default\",pod=~\"flask-app-.*\",container=\"flask\"})) and on(pod) up{job=\"delivery\"}, \"replica\", \"$1\", \"pod\", \".*-(.{5})$\")",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "course-prom"
+          },
+          "editorMode": "code",
+          "legendFormat": "{{replica}}",
+          "range": true,
+          "interval": "5s"
+        }
+      ]
+    },
+    {
+      "id": 6,
+      "title": "02   业务请求速率  ·  各副本",
+      "description": "业务计数器按 Pod 求速率，展示近 1 分钟每秒响应数。",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "course-prom"
+      },
+      "type": "timeseries",
+      "gridPos": {
+        "x": 12,
+        "y": 4,
+        "h": 9,
+        "w": 12
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "reqps",
+          "decimals": 1,
+          "min": 0,
+          "color": {
+            "mode": "palette-classic"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "value": null,
+                "color": "green"
+              }
+            ]
+          },
+          "custom": {
+            "axisLabel": "",
+            "axisPlacement": "auto",
+            "drawStyle": "line",
+            "fillOpacity": 10,
+            "gradientMode": "none",
+            "lineInterpolation": "linear",
+            "lineWidth": 2,
+            "pointSize": 3,
+            "showPoints": "never",
+            "spanNulls": false,
+            "stacking": {
+              "mode": "none",
+              "group": "A"
+            }
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true,
+          "calcs": []
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "label_replace(sum by(pod) (rate(delivery_http_requests_total{job=\"delivery\"}[1m])) and on(pod) up{job=\"delivery\"}, \"replica\", \"$1\", \"pod\", \".*-(.{5})$\")",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "course-prom"
+          },
+          "editorMode": "code",
+          "legendFormat": "{{replica}}",
+          "range": true,
+          "interval": "5s"
+        }
+      ]
+    },
+    {
+      "id": 7,
+      "title": "03   内存工作集  ·  各副本",
+      "description": "按活跃容器 ID 过滤容器重启遗留的内存序列。",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "course-prom"
+      },
+      "type": "timeseries",
+      "gridPos": {
+        "x": 0,
+        "y": 13,
+        "h": 9,
+        "w": 12
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "suffix: MiB",
+          "decimals": 1,
+          "min": 0,
+          "color": {
+            "mode": "palette-classic"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "value": null,
+                "color": "green"
+              }
+            ]
+          },
+          "custom": {
+            "axisLabel": "",
+            "axisPlacement": "auto",
+            "drawStyle": "line",
+            "fillOpacity": 10,
+            "gradientMode": "none",
+            "lineInterpolation": "linear",
+            "lineWidth": 2,
+            "pointSize": 3,
+            "showPoints": "never",
+            "spanNulls": false,
+            "stacking": {
+              "mode": "none",
+              "group": "A"
+            }
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true,
+          "calcs": []
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "label_replace((sum by(pod) (container_memory_working_set_bytes{namespace=\"default\",pod=~\"flask-app-.*\",container=\"flask\"} and on(id,pod) container_start_time_seconds{namespace=\"default\",pod=~\"flask-app-.*\",container=\"flask\"}) / 1048576) and on(pod) up{job=\"delivery\"}, \"replica\", \"$1\", \"pod\", \".*-(.{5})$\")",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "course-prom"
+          },
+          "editorMode": "code",
+          "legendFormat": "{{replica}}",
+          "range": true,
+          "interval": "5s"
+        }
+      ]
+    },
+    {
+      "id": 8,
+      "title": "04   可采集副本  ·  扩缩容轨迹",
+      "description": "取业务抓取目标的 up 之和。扩缩容时间另以 kubectl 实测交叉核验。",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "course-prom"
+      },
+      "type": "timeseries",
+      "gridPos": {
+        "x": 12,
+        "y": 13,
+        "h": 9,
+        "w": 12
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "decimals": 0,
+          "min": 0,
+          "color": {
+            "mode": "palette-classic"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "value": null,
+                "color": "green"
+              }
+            ]
+          },
+          "custom": {
+            "axisLabel": "",
+            "axisPlacement": "auto",
+            "drawStyle": "line",
+            "fillOpacity": 10,
+            "gradientMode": "none",
+            "lineInterpolation": "stepAfter",
+            "lineWidth": 2,
+            "pointSize": 3,
+            "showPoints": "never",
+            "spanNulls": false,
+            "stacking": {
+              "mode": "none",
+              "group": "A"
+            }
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true,
+          "calcs": []
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum(up{job=\"delivery\"})",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "course-prom"
+          },
+          "editorMode": "code",
+          "legendFormat": "采集成功的 Pod",
+          "range": true,
+          "interval": "5s"
+        }
+      ]
+    },
+    {
+      "id": 9,
+      "title": "05   网络接收速率  ·  各副本",
+      "description": "仅统计 Pod 共享网络接口 eth0，包含健康检查和指标访问。",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "course-prom"
+      },
+      "type": "timeseries",
+      "gridPos": {
+        "x": 0,
+        "y": 22,
+        "h": 9,
+        "w": 12
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "Bps",
+          "decimals": 1,
+          "min": 0,
+          "color": {
+            "mode": "palette-classic"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "value": null,
+                "color": "green"
+              }
+            ]
+          },
+          "custom": {
+            "axisLabel": "",
+            "axisPlacement": "auto",
+            "drawStyle": "line",
+            "fillOpacity": 10,
+            "gradientMode": "none",
+            "lineInterpolation": "linear",
+            "lineWidth": 2,
+            "pointSize": 3,
+            "showPoints": "never",
+            "spanNulls": false,
+            "stacking": {
+              "mode": "none",
+              "group": "A"
+            }
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true,
+          "calcs": []
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "label_replace(sum by(pod) (rate(container_network_receive_bytes_total{namespace=\"default\",pod=~\"flask-app-.*\",interface=\"eth0\"}[1m])) and on(pod) up{job=\"delivery\"}, \"replica\", \"$1\", \"pod\", \".*-(.{5})$\")",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "course-prom"
+          },
+          "editorMode": "code",
+          "legendFormat": "{{replica}}",
+          "range": true,
+          "interval": "5s"
+        }
+      ]
+    },
+    {
+      "id": 10,
+      "title": "06   网络发送速率  ·  各副本",
+      "description": "排除回环网卡。每条曲线为一个 Pod 最近 1 分钟的平均发送速率。",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "course-prom"
+      },
+      "type": "timeseries",
+      "gridPos": {
+        "x": 12,
+        "y": 22,
+        "h": 9,
+        "w": 12
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "Bps",
+          "decimals": 1,
+          "min": 0,
+          "color": {
+            "mode": "palette-classic"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "value": null,
+                "color": "green"
+              }
+            ]
+          },
+          "custom": {
+            "axisLabel": "",
+            "axisPlacement": "auto",
+            "drawStyle": "line",
+            "fillOpacity": 10,
+            "gradientMode": "none",
+            "lineInterpolation": "linear",
+            "lineWidth": 2,
+            "pointSize": 3,
+            "showPoints": "never",
+            "spanNulls": false,
+            "stacking": {
+              "mode": "none",
+              "group": "A"
+            }
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true,
+          "calcs": []
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "label_replace(sum by(pod) (rate(container_network_transmit_bytes_total{namespace=\"default\",pod=~\"flask-app-.*\",interface=\"eth0\"}[1m])) and on(pod) up{job=\"delivery\"}, \"replica\", \"$1\", \"pod\", \".*-(.{5})$\")",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "course-prom"
+          },
+          "editorMode": "code",
+          "legendFormat": "{{replica}}",
+          "range": true,
+          "interval": "5s"
+        }
+      ]
+    }
+  ]
+}

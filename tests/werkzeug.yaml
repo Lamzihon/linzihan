@@ -1,0 +1,9 @@
+# 只用于在升级后复现实验四内置服务基线。用 kubectl patch --type=strategic 应用。
+spec:
+  template:
+    spec:
+      containers:
+      - name: flask
+        image: delivery-app:v1
+        env:
+        - {name: COURSE_SERVER, value: werkzeug}

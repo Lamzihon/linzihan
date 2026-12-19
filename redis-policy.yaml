@@ -1,0 +1,14 @@
+# Calico 只限制目标 Redis Pod 的入站 TCP 6379。放行同命名空间的 Flask，保留其他业务路径。
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: {name: redis-from-flask, namespace: default}
+spec:
+  podSelector:
+    matchLabels: {app: redis}
+  policyTypes: ["Ingress"]
+  ingress:
+  - from:
+    - podSelector:
+        matchLabels: {app: flask-app}
+    ports:
+    - {port: 6379, protocol: TCP}

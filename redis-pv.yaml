@@ -1,0 +1,31 @@
+# 单节点实验专用。目录位于 Ubuntu 的虚拟磁盘，删除 PVC 后仍保留文件。
+apiVersion: v1
+kind: PersistentVolume
+metadata:
+  name: redis-pv
+spec:
+  capacity: {storage: 1Gi}
+  accessModes: [ReadWriteOnce]
+  volumeMode: Filesystem
+  storageClassName: manual
+  persistentVolumeReclaimPolicy: Retain
+  hostPath:
+    path: /srv/k8s-advanced/redis
+    type: Directory
+  nodeAffinity:
+    required:
+      nodeSelectorTerms:
+      - matchExpressions:
+        - {key: kubernetes.io/hostname, operator: In, values: [openstack-vm]}
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: redis-pvc
+  namespace: default
+spec:
+  storageClassName: manual
+  volumeName: redis-pv
+  accessModes: [ReadWriteOnce]
+  resources:
+    requests: {storage: 1Gi}

@@ -1,0 +1,33 @@
+#!/usr/bin/env bash
+# 只读验收。保留 HTTP 状态校验，避免把 404 或空白页视为正常。
+set -euo pipefail
+cd "$(dirname "$0")/.."
+for target in default/redis default/flask-app ingress-nginx/ingress-nginx-controller monitoring/prometheus monitoring/grafana; do
+  kubectl -n "${target%/*}" rollout status deployment/"${target#*/}" --timeout=120s
+done
+kubectl -n monitoring rollout status ds/node-exporter --timeout=90s
+kubectl -n default get ingress,pvc,hpa,networkpolicy
+kubectl -n default get pvc redis-pvc -o jsonpath='{.status.phase}' | grep -qx Bound
+kubectl -n default exec deploy/redis -- redis-cli PING | grep -qx PONG
+for name in flask-service nginx-gateway; do
+  kubectl -n default get svc "$name" -o jsonpath='{.spec.type}' | grep -qx ClusterIP
+done
+getent ahostsv4 delivery.example.com | awk 'NR==1{print $1}' | grep -qxF 192.168.80.134
+# 业务检查只读首页与健康状态，不登记或取走包裹。
+for uri in / /register /dashboard /live /health; do
+  curl --noproxy '*' -fsS --retry 5 --retry-connrefused --retry-delay 3 --max-time 6 -o /dev/null -w "$uri HTTP %{http_code}\n" "http://delivery.example.com$uri"
+done
+curl --noproxy '*' -sS --max-time 6 -w '%{http_code}' -o /dev/null http://delivery.example.com/no-such-path | grep -qx 404
+curl --noproxy '*' -fsS --max-time 6 http://192.168.80.134:30300/api/dashboards/uid/delivery-lab | jq -e '.dashboard.panels | length == 10' >/dev/null
+# 新启动后的服务发现可能尚在进行，等监控目标全部可采集。
+for ((i=1;i<=24;i++)); do
+  targets=$(curl --noproxy '*' -fsS --max-time 5 http://192.168.80.134:30900/api/v1/targets?state=active | jq -c '.data.activeTargets')
+  if jq -e 'all(.[];.health=="up") and (map(.labels.job)|unique==["delivery","kubelet-cadvisor","node-exporter"]) and (map(select(.labels.job=="delivery"))|length>=2)' <<<"$targets" >/dev/null; then
+    jq -r 'group_by(.labels.job)[] | "\(.[0].labels.job)  \(length) UP"' <<<"$targets"
+    echo "Course checks passed"
+    exit 0
+  fi
+  sleep 5
+done
+echo "请在 Prometheus Targets 检查采集失败原因" >&2
+exit 1

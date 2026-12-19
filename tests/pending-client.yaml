@@ -1,0 +1,18 @@
+# 绑定到测试声明，验证缺失目标 PV 时 Pod 无法调度。不会使用正式 redis-pvc。
+apiVersion: v1
+kind: Pod
+metadata: {name: demo-volume-consumer, namespace: default, labels: {app: course-volume-demo}}
+spec:
+  activeDeadlineSeconds: 120
+  restartPolicy: Never
+  automountServiceAccountToken: false
+  containers:
+  - name: reader
+    image: redis:7-alpine
+    imagePullPolicy: IfNotPresent
+    command: ["sleep", "60"]
+    volumeMounts:
+    - {name: unavailable, mountPath: /mnt/demo, readOnly: true}
+  volumes:
+  - name: unavailable
+    persistentVolumeClaim: {claimName: demo-unbound, readOnly: true}

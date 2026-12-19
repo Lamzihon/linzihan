@@ -1,0 +1,18 @@
+# 只在无 Service 的独立测试 Pod 演示过早探测；不修改正式的 Flask。
+apiVersion: v1
+kind: Pod
+metadata: {name: demo-early-probe, namespace: default, labels: {app: probe-demo}}
+spec:
+  automountServiceAccountToken: false
+  terminationGracePeriodSeconds: 1
+  activeDeadlineSeconds: 90
+  containers:
+  - name: slow-start
+    image: delivery-app:v1
+    imagePullPolicy: IfNotPresent
+    command: ["/bin/sh","-c","sleep 18; exec python -m http.server 8080"]
+    livenessProbe:
+      httpGet: {path: /, port: 8080}
+      initialDelaySeconds: 1
+      periodSeconds: 3
+      failureThreshold: 1

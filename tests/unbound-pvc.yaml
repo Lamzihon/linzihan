@@ -1,0 +1,9 @@
+# 反例。固定到不存在的卷，避免占用真实 PVC 或触发动态制备。
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata: {name: demo-unbound, namespace: default}
+spec:
+  storageClassName: manual
+  volumeName: missing-volume-demonstration
+  accessModes: [ReadWriteOnce]
+  resources: {requests: {storage: 1Mi}}

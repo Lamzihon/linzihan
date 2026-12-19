@@ -1,0 +1,19 @@
+# 临时无业务标签的客户端。只做 PING 验证，不读取或写入包裹数据。
+apiVersion: v1
+kind: Pod
+metadata: {name: demo-redis-client, namespace: default, labels: {app: course-observer}}
+spec:
+  automountServiceAccountToken: false
+  activeDeadlineSeconds: 180
+  restartPolicy: Never
+  containers:
+  - name: client
+    image: redis:7-alpine
+    imagePullPolicy: IfNotPresent
+    command: ["sleep", "150"]
+    securityContext:
+      runAsNonRoot: true
+      runAsUser: 999
+      allowPrivilegeEscalation: false
+      readOnlyRootFilesystem: true
+      capabilities: {drop: ["ALL"]}
