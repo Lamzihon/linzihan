@@ -6,6 +6,20 @@ for target in default/redis default/flask-app ingress-nginx/ingress-nginx-contro
   kubectl -n "${target%/*}" rollout status deployment/"${target#*/}" --timeout=120s
 done
 kubectl -n monitoring rollout status ds/node-exporter --timeout=90s
+kubectl -n kube-system rollout status deploy/metrics-server --timeout=90s
+kubectl wait --for=condition=Available apiservice/v1beta1.metrics.k8s.io --timeout=90s
+# 基础环境使用 CPU 20%。业务请求速率策略由 delivery-plus 独立验证。
+kubectl -n default get hpa flask-app -o json | jq -e '
+  .spec as $h | $h.minReplicas == 2 and $h.maxReplicas == 10
+  and $h.scaleTargetRef.name == "flask-app"
+  and $h.behavior.scaleDown.stabilizationWindowSeconds == 60
+  and ($h.metrics | length) == 1
+  and $h.metrics[0].resource.name == "cpu"
+  and $h.metrics[0].resource.target.averageUtilization == 20
+  and (.status.currentMetrics[0].resource.current.averageUtilization | type) == "number"' >/dev/null
+kubectl -n default get deploy flask-app -o json | jq -e '
+  any(.spec.template.spec.containers[]; .name == "flask" and .resources.requests.cpu == "100m")' >/dev/null
+echo "default: 100m CPU request, 20% target, 2-10 replicas, 60s scale-down window"
 kubectl -n default get ingress,pvc,hpa,networkpolicy
 kubectl -n default get pvc redis-pvc -o jsonpath='{.status.phase}' | grep -qx Bound
 kubectl -n default exec deploy/redis -- redis-cli PING | grep -qx PONG

@@ -1,0 +1,15 @@
+# 继承实验四的区间、CPU 阈值和缩容稳定窗口。固定组测试结束后恢复此配置。
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata: {name: flask-app, namespace: default}
+spec:
+  scaleTargetRef: {apiVersion: apps/v1, kind: Deployment, name: flask-app}
+  minReplicas: 2
+  maxReplicas: 10
+  metrics:
+  - type: Resource
+    resource:
+      name: cpu
+      target: {type: Utilization, averageUtilization: 50}
+  behavior:
+    scaleDown: {stabilizationWindowSeconds: 60}

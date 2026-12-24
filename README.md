@@ -18,6 +18,8 @@ bash innovation/verify.sh
 
 ### 同一台节点上的实测结果
 
+- 基础快递系统按 20% CPU 目标完成 400000 次请求，100 并发，失败 0，应用计数为 400000 次 2xx，P95 为 53 毫秒。首次观察到 6 个和 10 个就绪副本的时间分别为 47.37 和 61.86 秒。停压后自动回到 2 个副本。历史 50% 组首次观测到 10 个副本为 76.21 秒。每种阈值各一次，未控制指标刷新相位，不能据此断定单独降低阈值就会带来固定收益。
+
 - 按0%、10%、30%、50%、100%、0%切换金丝雀权重。每档1000次请求，v2命中数为0、101、304、498、1000、0。回退档没有新版本响应。
 - 每种伸缩策略各跑3轮。每轮90批，每秒72次，单批并发4。CPU组的稳定版峰值均为2个就绪副本，QPS组按轮次为5、5、6个。两组共享同一入口和相同资源配置。副本数随采样时间波动，结果仅描述本次单节点负载。
 - 使用每轮独立的通知起点核对告警与恢复。Longhorn快照的恢复实例保持隔离，原卷保留之后的写入。原始采样、实机截图与论文只存放在本地交付包。
@@ -63,6 +65,10 @@ if swapon --noheadings --show=NAME | grep -qx /swap.img; then sudo swapoff /swap
 sudo systemctl stop devstack@etcd apache2
 sudo systemctl start containerd kubelet
 kubectl get nodes
+kubectl apply --dry-run=server -f metrics-server.yaml
+# 仅在同构的实验四节点缺少该组件时，确认权限和镜像后执行下一行
+# kubectl apply -f metrics-server.yaml
+kubectl wait --for=condition=Available apiservice/v1beta1.metrics.k8s.io --timeout=90s
 kubectl top pods
 getent hosts delivery.example.com
 bash scripts/images.sh
@@ -70,6 +76,8 @@ sudo bash scripts/build-server.sh
 ```
 
 若 Ubuntu 的 getent 未返回本机地址，在备份该虚拟机的 `/etc/hosts` 后检查并配置 `192.168.80.134 delivery.example.com`。Windows 端与 Ubuntu 的解析独立。镜像脚本为 Waitress 3.0.2 校验 PyPI wheel 的 SHA-256 并离线构建派生镜像，保留原标签。镜像导入 kubelet 读取的 k8s.io 命名空间。
+
+[metrics-server.yaml](metrics-server.yaml) 就是实验四使用的 v0.7.2 清单。本机已有该服务，服务端试运行显示六个对象均未变更。它向 HPA 提供 CPU 用量。Prometheus 和 Grafana 用于保留、显示观测结果。这套教学清单沿用了实验网络的证书校验例外，只用于隔离的课程虚拟机。
 
 ### 2. 存储与应用
 
@@ -150,7 +158,9 @@ python3 -B tests/recovery.py delete "$tail4" "$sample" --out "$dest/delete"
 
 ### 负载与数据导出
 
-每组 100 并发，默认 100000 次，目标固定为本节点的首页。运行时临时锁定固定组副本上下限，结束后恢复 2 至 10。监控 HPA 的 CPU 阈值为请求量 100 m 的 50%。固定组和弹性组顺序运行，避免混入其他流量。持续组可选，单次上限 400000 次。
+默认命名空间采用 [hpa.yaml](hpa.yaml)。每个 Flask 副本请求 100m CPU，目标是该请求量的 20%，伸缩范围 2 至 10，缩容稳定窗口 60 秒。每组并发 100，默认发出 100000 次请求，持续组最多 400000 次。脚本限定本节点的首页，固定组临时锁定副本上下限，退出时恢复原范围。各组依次执行。
+
+实验四原策略保存在 [tests/hpa-50.yaml](tests/hpa-50.yaml)。如需复现原 50% 对照，在独立复测时段先运行 `kubectl apply -f tests/hpa-50.yaml`，确认状态再发压。结束后用 `kubectl apply -f hpa.yaml` 恢复 20%，待指标有效后执行 `bash scripts/verify.sh`。两份配置控制同一个对象，选定其一即可。两组基础试验均与 delivery-plus 中的 CPU 和 QPS 对照分开。
 
 ```bash
 dest=$(mktemp -d "$HOME/course-load.XXXXXX")
