@@ -16,6 +16,23 @@ bash innovation/verify.sh
 
 原业务用delivery.example.com。灰度演示用plus.delivery.example.com。站点负载和通知记录可在plus.delivery.example.com/station或status.delivery.example.com查看。均使用本实验内网HTTP。浏览器入口及实拍记录存放在本机课程设计材料中。下文描述原业务的搭建与实验，创新组件的部署、开机恢复与使用方法见[独立说明](innovation/README.md)。
 
+### 全删自愈、缩容502和十副本分流
+
+[逐轮结果和复算方法](validation/README.md) · [匿名逐次记录](validation/trials.json) · [离线复核](tests/review_transitions.py)
+
+| 项目 | 实测结果 |
+| --- | --- |
+| 按标签删除全部Flask副本 | 六轮均补建两个新实例，端点为空时仍会短暂中断 |
+| 10缩至2，修复前后各三轮 | 触发后每轮前30次请求，502从35/90降至0/90 |
+| HPA自动回收三轮 | 副本从十个回到两个，2,146次独立首页探测均成功 |
+| 十副本分流 | 九批共240万次请求全部成功，共同窗口计数CV为0.0451%～0.1224% |
+
+在仓库根目录执行以下命令，只核对本地记录。
+
+~~~bash
+python3 -B tests/review_transitions.py
+~~~
+
 ### 八组配置各复测三轮
 
 另做 **24 批、4,200,000 次请求**，100 并发，应用记录 **3,949,954 次 2xx**。原来 8 批的 140 万次保留为首测，分开列示。本次还按每条请求的原始耗时重算分位数。

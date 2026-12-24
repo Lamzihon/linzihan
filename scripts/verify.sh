@@ -18,7 +18,10 @@ kubectl -n default get hpa flask-app -o json | jq -e '
   and $h.metrics[0].resource.target.averageUtilization == 20
   and (.status.currentMetrics[0].resource.current.averageUtilization | type) == "number"' >/dev/null
 kubectl -n default get deploy flask-app -o json | jq -e '
-  any(.spec.template.spec.containers[]; .name == "flask" and .resources.requests.cpu == "100m")' >/dev/null
+  .spec.template.spec as $pod | $pod.terminationGracePeriodSeconds == 25 and
+  any($pod.containers[]; .name == "flask" and .resources.requests.cpu == "100m" and
+    (.lifecycle.preStop.exec.command[-1] | contains("sleep 10")) and
+    .livenessProbe.terminationGracePeriodSeconds == 5)' >/dev/null
 echo "default: 100m CPU request, 20% target, 2-10 replicas, 60s scale-down window"
 kubectl -n default get ingress,pvc,hpa,networkpolicy
 kubectl -n default get pvc redis-pvc -o jsonpath='{.status.phase}' | grep -qx Bound
@@ -27,9 +30,11 @@ for name in flask-service nginx-gateway; do
   kubectl -n default get svc "$name" -o jsonpath='{.spec.type}' | grep -qx ClusterIP
 done
 getent ahostsv4 delivery.example.com | awk 'NR==1{print $1}' | grep -qxF 192.168.80.134
-# 业务检查只读首页与健康状态，不登记或取走包裹。
+# 每条路径只访问一次，保留首次失败。这里不登记或取走包裹。
 for uri in / /register /dashboard /live /health; do
-  curl --noproxy '*' -fsS --retry 5 --retry-connrefused --retry-delay 3 --max-time 6 -o /dev/null -w "$uri HTTP %{http_code}\n" "http://delivery.example.com$uri"
+  status=$(curl --noproxy '*' -sS --max-time 6 -o /dev/null -w '%{http_code}' "http://delivery.example.com$uri")
+  echo "$uri HTTP $status (retries=0)"
+  test "$status" = 200
 done
 curl --noproxy '*' -sS --max-time 6 -w '%{http_code}' -o /dev/null http://delivery.example.com/no-such-path | grep -qx 404
 curl --noproxy '*' -fsS --max-time 6 http://192.168.80.134:30300/api/dashboards/uid/delivery-lab | jq -e '.dashboard.panels | length == 10' >/dev/null

@@ -32,3 +32,8 @@ results/
 
 # 唯一随仓库发布的 CSV 是经过核对的批次统计
 !/benchmarks/batches.csv
+
+# 私有原始记录
+/runs/
+/incident/
+/stall-*/

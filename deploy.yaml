@@ -17,7 +17,7 @@ spec:
       labels: {app: flask-app}
     spec:
       automountServiceAccountToken: false
-      terminationGracePeriodSeconds: 8
+      terminationGracePeriodSeconds: 25
       containers:
       - name: flask
         image: delivery-lab-wsgi:3.0.2
@@ -31,6 +31,20 @@ spec:
           echo "$child" >/tmp/flask.pid
           trap 'kill -CONT "$child" 2>/dev/null || true; kill -TERM "$child" 2>/dev/null || true; wait "$child" || true; exit 0' TERM INT
           wait "$child"
+        # 终止时先等待旧路由撤下，应用保持响应，再由 PID 1 转发 TERM。
+        # 已经被 STOP 挂起的进程不再等待，保留存活探针的快速恢复路径。
+        lifecycle:
+          preStop:
+            exec:
+              command:
+                - /bin/sh
+                - -ec
+                - |
+                  p=$(cat /tmp/flask.pid 2>/dev/null || true)
+                  case "$p" in ''|*[!0-9]*) exit 0;; esac
+                  test -r "/proc/$p/status" || exit 0
+                  if grep -Eq '^State:[[:space:]]+[Tt]' "/proc/$p/status"; then exit 0; fi
+                  sleep 10
         envFrom:
         - configMapRef: {name: flask-config}
         - secretRef: {name: flask-secret, optional: true}
