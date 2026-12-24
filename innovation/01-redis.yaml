@@ -1,0 +1,55 @@
+# 重用 Longhorn CSI，专有存储类与命名空间，绝不修改 default/redis-pvc。
+apiVersion: storage.k8s.io/v1
+kind: StorageClass
+metadata: {name: course-longhorn}
+provisioner: driver.longhorn.io
+allowVolumeExpansion: true
+reclaimPolicy: Retain
+volumeBindingMode: Immediate
+parameters:
+  numberOfReplicas: "1"
+  fsType: ext4
+  dataLocality: best-effort
+  dataEngine: v1
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata: {name: redis-data, namespace: delivery-plus}
+spec:
+  accessModes: [ReadWriteOnce]
+  resources: {requests: {storage: 1Gi}}
+  storageClassName: course-longhorn
+---
+apiVersion: v1
+kind: Service
+metadata: {name: redis-service, namespace: delivery-plus}
+spec:
+  selector: {app: redis}
+  ports: [{name: redis, port: 6379, targetPort: 6379}]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: redis, namespace: delivery-plus}
+spec:
+  replicas: 1
+  strategy: {type: Recreate}
+  selector: {matchLabels: {app: redis}}
+  template:
+    metadata: {labels: {app: redis}}
+    spec:
+      automountServiceAccountToken: false
+      securityContext: {fsGroup: 999}
+      containers:
+      - name: redis
+        image: redis:7-alpine
+        imagePullPolicy: IfNotPresent
+        args: ["redis-server","--appendonly","yes","--appendfsync","everysec","--dir","/data"]
+        ports: [{containerPort: 6379}]
+        resources:
+          requests: {cpu: 25m, memory: 32Mi}
+          limits: {memory: 160Mi}
+        readinessProbe:
+          exec: {command: ["redis-cli","ping"]}
+          periodSeconds: 3
+        volumeMounts: [{name: data, mountPath: /data}]
+      volumes: [{name: data, persistentVolumeClaim: {claimName: redis-data}}]

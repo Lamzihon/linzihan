@@ -2,6 +2,26 @@
 
 项目以实验四的单节点 Ubuntu 虚拟机为基础。快递登记、按手机尾号查询、取件和管理页面继续使用镜像 `delivery-app:v1` 中的原 Flask 应用。新增入口、持久化、容器自愈、网络隔离、业务指标和多组负载实验。
 
+## 课程设计验收入口
+
+[进入创新配置与复测步骤](innovation/README.md)　·　[业务分流](innovation/04-ingress.yaml)　·　[CSI快照](innovation/tests/volume.sh)　·　[监控和告警](innovation/05-monitor.yaml)　·　[QPS扩容](innovation/hpa-qps.yaml)
+
+原应用在default，新版在delivery-plus。原配置和实验数据不互相覆盖。验收时先在原节点执行下面的命令。读操作只验证运行情况，压测和故障操作需另外启动。
+
+```bash
+cd ~/k8s-advanced
+bash scripts/verify.sh
+bash innovation/verify.sh
+```
+
+原业务用delivery.example.com。灰度演示用plus.delivery.example.com。站点负载和通知记录可在plus.delivery.example.com/station或status.delivery.example.com查看。均使用本实验内网HTTP。浏览器入口及实拍记录存放在本机课程设计材料中。下文描述原业务的搭建与实验，创新组件的部署、开机恢复与使用方法见[独立说明](innovation/README.md)。
+
+### 同一台节点上的实测结果
+
+- 按0%、10%、30%、50%、100%、0%切换金丝雀权重。每档1000次请求，v2命中数为0、101、304、498、1000、0。回退档没有新版本响应。
+- 每种伸缩策略各跑3轮。每轮90批，每秒72次，单批并发4。CPU组的稳定版峰值均为2个就绪副本，QPS组按轮次为5、5、6个。两组共享同一入口和相同资源配置。副本数随采样时间波动，结果仅描述本次单节点负载。
+- 使用每轮独立的通知起点核对告警与恢复。Longhorn快照的恢复实例保持隔离，原卷保留之后的写入。原始采样、实机截图与论文只存放在本地交付包。
+
 ## 先看服务
 
 只在原 VMware NAT 教学网络内运行。保留了课程要求的 HTTP 服务和指定版本的 Ingress 控制器。该控制器已结束维护，参见 [Kubernetes 公告](https://kubernetes.io/blog/2025/11/11/ingress-nginx-retirement/)。监控端口仅限实验网络，Grafana 提供匿名 Viewer。请勿将这些端口映射到公网。

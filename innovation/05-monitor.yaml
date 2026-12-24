@@ -1,0 +1,125 @@
+# 由 Prometheus Operator 发现 ServiceMonitor 和 PrometheusRule。
+apiVersion: v1
+kind: ServiceAccount
+metadata: {name: parcel-prom, namespace: delivery-plus}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata: {name: parcel-scrape, namespace: delivery-plus}
+rules:
+- apiGroups: [""]
+  resources: [services, endpoints, pods]
+  verbs: [get, list, watch]
+- apiGroups: [discovery.k8s.io]
+  resources: [endpointslices]
+  verbs: [get, list, watch]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata: {name: parcel-scrape, namespace: delivery-plus}
+roleRef: {apiGroup: rbac.authorization.k8s.io, kind: Role, name: parcel-scrape}
+subjects:
+- {kind: ServiceAccount, name: parcel-prom, namespace: delivery-plus}
+---
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata: {name: parcel, namespace: delivery-plus, labels: {lab: parcel}}
+spec:
+  selector: {matchLabels: {monitor: parcel}}
+  endpoints:
+  - {port: metrics, interval: 5s, scrapeTimeout: 3s, path: /metrics}
+---
+apiVersion: monitoring.coreos.com/v1
+kind: Prometheus
+metadata: {name: parcel, namespace: delivery-plus}
+spec:
+  image: docker.io/prom/prometheus:v2.47.0
+  version: v2.47.0
+  replicas: 1
+  serviceAccountName: parcel-prom
+  serviceMonitorSelector: {matchLabels: {lab: parcel}}
+  serviceMonitorNamespaceSelector: {matchLabels: {lab: delivery-plus}}
+  ruleSelector: {matchLabels: {lab: parcel}}
+  ruleNamespaceSelector: {matchLabels: {lab: delivery-plus}}
+  evaluationInterval: 5s
+  scrapeInterval: 5s
+  retention: 12h
+  retentionSize: 420MB
+  resources:
+    requests: {cpu: 45m, memory: 120Mi}
+    limits: {memory: 480Mi}
+  alerting:
+    alertmanagers:
+    - {name: parcel-alertmanager, namespace: delivery-plus, port: web, apiVersion: v2}
+---
+apiVersion: v1
+kind: Service
+metadata: {name: parcel-prom, namespace: delivery-plus}
+spec:
+  selector: {prometheus: parcel}
+  ports: [{name: web, port: 9090, targetPort: 9090}]
+---
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata: {name: parcel-load, namespace: delivery-plus, labels: {lab: parcel}}
+spec:
+  groups:
+  - name: delivery.rate
+    interval: 5s
+    rules:
+    - record: parcel:requests_per_second:sum
+      expr: sum(rate(delivery_http_requests_total{namespace="delivery-plus",outcome="ok"}[20s]))
+    - alert: ParcelTrafficHigh
+      expr: parcel:requests_per_second:sum > 35
+      for: 10s
+      labels: {severity: warning, branch: delivery-plus}
+      annotations:
+        summary: "快递站成功请求速率超过35次/秒"
+        description: '近20秒平均每秒成功请求{{ $value | printf "%.2f" }}次，已持续超过10秒。'
+---
+apiVersion: v1
+kind: ConfigMap
+metadata: {name: alert-config, namespace: delivery-plus}
+data:
+  alertmanager.yml: |
+    route:
+      receiver: station
+      group_by: [alertname, branch]
+      group_wait: 2s
+      group_interval: 5s
+      repeat_interval: 1h
+    receivers:
+    - name: station
+      webhook_configs:
+      - url: http://alert-inbox.delivery-plus.svc:9096/receive
+        send_resolved: true
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: parcel-alertmanager, namespace: delivery-plus}
+spec:
+  replicas: 1
+  selector: {matchLabels: {app: parcel-alertmanager}}
+  template:
+    metadata: {labels: {app: parcel-alertmanager}}
+    spec:
+      automountServiceAccountToken: false
+      containers:
+      - name: alertmanager
+        image: quay.io/prometheus/alertmanager:v0.27.0
+        imagePullPolicy: IfNotPresent
+        args: ["--config.file=/config/alertmanager.yml","--storage.path=/alertmanager","--cluster.listen-address="]
+        resources:
+          requests: {cpu: 15m, memory: 32Mi}
+          limits: {memory: 130Mi}
+        ports: [{name: web, containerPort: 9093}]
+        readinessProbe: {httpGet: {path: /-/ready, port: web}, periodSeconds: 3}
+        volumeMounts: [{name: cfg, mountPath: /config, readOnly: true}]
+      volumes: [{name: cfg, configMap: {name: alert-config}}]
+---
+apiVersion: v1
+kind: Service
+metadata: {name: parcel-alertmanager, namespace: delivery-plus}
+spec:
+  selector: {app: parcel-alertmanager}
+  ports: [{name: web, port: 9093, targetPort: 9093}]

@@ -20,3 +20,12 @@ secret*.yaml
 artifacts/
 results/
 .venv/
+*.sqlite*
+*.db*
+*.p12
+*.zip
+*.bak
+*.kubeconfig
+*.token
+*.tgz
+.DS_Store

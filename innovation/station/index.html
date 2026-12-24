@@ -1,0 +1,52 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>快递站 · 实时监控</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f3f6f7;color:#142f41;font:15px/1.55 "Microsoft YaHei UI","PingFang SC",sans-serif;font-variant-numeric:tabular-nums}
+header{background:#123446;color:white}header div,main{width:min(1180px,94%);margin:auto}header div,.line{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+header div{height:68px}header b{font-size:20px;letter-spacing:1px}header span{color:#cae4ed;font-size:14px}small,.muted{color:#576d78;font-size:13px}
+main{padding:22px 0}h2,h3{margin:0;font-weight:600}h2{font-size:23px}h3{font-size:17px}
+#signal{color:#006c61;background:#d7f3e9;padding:5px 13px;border-radius:20px;font-weight:600}
+#signal.warn,.warn{color:#a54814;background:#fff0de}
+section{background:white;border:1px solid #dbe4e7;border-radius:10px;padding:18px 22px;margin-top:16px}
+.grid{display:grid;grid-template-columns:1.6fr 1fr;gap:16px}.grid section{min-width:0}
+#metrics{display:grid;grid-template-columns:1fr 1fr 1fr 1fr;padding:15px 0}
+#metrics div{padding:0 24px;border-right:1px solid #d7e2e6}#metrics div:last-child{border:0}
+#metrics strong{display:block;font-size:29px;font-weight:600;margin-top:3px;color:#143e52}
+table{width:100%;border-collapse:collapse;margin-top:10px;font-size:14px}td,th{text-align:left;padding:8px 5px;border-bottom:1px solid #e5ecef}th{font-weight:500;color:#53707e}
+tr:last-child td{border-bottom:0}.ok{color:#096352;background:#e2f7ef}td span{border-radius:5px;padding:3px 9px;font-weight:600;white-space:nowrap}
+svg{width:100%;display:block;margin-top:18px}svg text{font:13px "Microsoft YaHei UI",sans-serif;fill:#4d6772}
+#pods td:last-child,#pods th:last-child{text-align:right}.scroll{overflow:auto}code{font-family:Consolas,monospace;font-size:14px}footer{margin:15px 0;color:#516b79;font-size:13px}
+@media(max-width:850px){.grid{display:block}#metrics{grid-template-columns:1fr 1fr;row-gap:10px}header div{height:auto;padding:12px 0}#metrics div{padding:0 12px}section{padding:12px}.scroll table{min-width:620px}}
+</style>
+<header><div><b>快递站　/　运行监控</b><span>delivery-plus　·　Prometheus　 /　 Alertmanager</span></div></header>
+<main><div class="line"><h2>请求与告警</h2><span id="signal">正在读取指标</span></div>
+<section id="metrics"><div>成功请求 / 秒<strong id="rate">—</strong></div><div>稳定版副本<strong id="v1">—</strong></div><div>灰度版副本<strong id="v2">—</strong></div><div>最近采集时间<strong id="time">—</strong></div></section>
+<div class="grid"><section><div class="line"><h3>近 6 分钟的成功请求速率</h3><small>橙线为 35 次/秒告警阈值</small></div>
+<svg id="chart" viewBox="0 0 680 226" aria-label="请求速率与告警阈值"></svg>
+</section>
+<section><div class="line"><h3>各副本的请求速率</h3><small>按 20 秒窗口计算</small></div>
+<table id="pods"><thead><tr><th>版本</th><th>Pod 名称末五位</th><th>请求/秒</th></tr></thead><tbody></tbody></table></section></div>
+<section><div class="line"><h3>Webhook 通知记录</h3><small>ParcelTrafficHigh　·　连续 10 秒超过阈值后触发</small></div>
+<div class="scroll"><table id="alerts"><thead><tr><th>接收时间（北京时间）</th><th>状态</th><th>触发时间</th><th>恢复时间</th><th>告警指纹</th></tr></thead><tbody></tbody></table></div></section>
+<footer>每 5 秒刷新。成功请求速率不含健康检查。只统计当前被采集的业务副本，缺少采样时显示“—”。</footer>
+</main><script>
+const el=id=>document.getElementById(id),put=(k,v)=>el(k).textContent=v;
+function row(tb,values,tag){let r=tb.insertRow();values.forEach((v,i)=>{let c=r.insertCell(),s=document.createElement(i===1&&tag?'span':(i===4?'code':'div'));s.textContent=v;if(i===1&&tag)s.className=tag;c.append(s)})}
+const ts=x=>x?new Date(x).toLocaleTimeString('zh-CN',{timeZone:'Asia/Shanghai',hour12:false}):'—';
+function plot(points){let svg=el('chart');svg.replaceChildren();let max=Math.max(50,...points.map(p=>Math.ceil(p[1]/20)*20)),last=points.at(-1)?.[0]||Date.now()/1000,
+ x=t=>48+(t-last+360)*1.665,y=v=>182-158*v/max;
+function add(k,attrs,label){let s=document.createElementNS('http://www.w3.org/2000/svg',k);for(let a in attrs)s.setAttribute(a,attrs[a]);if(label!==undefined)s.textContent=label;svg.append(s)}
+for(let i=0;i<=4;i++){let v=max*i/4;add('line',{x1:48,x2:648,y1:y(v),y2:y(v),stroke:'#d6e3e7'});add('text',{x:37,y:y(v)+5,'text-anchor':'end'},v)}
+for(let i=0;i<=5;i++){let t=last-360+72*i;add('text',{x:x(t),y:207,'text-anchor':'middle'},ts(t*1000))}
+add('line',{x1:48,x2:648,y1:y(35),y2:y(35),stroke:'#bb591a','stroke-width':2,'stroke-dasharray':'7 5'});
+if(points.length)add('path',{stroke:'#087c76','stroke-width':3,fill:'none',d:points.map(([t,v],i)=>(!i||t-points[i-1][0]>9?'M':'L')+x(t)+' '+y(v)).join(' ')});
+else add('text',{x:340,y:95,'text-anchor':'middle'},'等待 Prometheus 采样')}
+async function refresh(){try{let r=await fetch('/station/data',{cache:'no-store'});if(!r.ok)throw Error();let d=await r.json();
+put('time',d.time);put('rate',d.pods.length?d.pods.reduce((a,p)=>a+p.rate,0).toFixed(2):'—');
+for(let v of ['v1','v2'])put(v,d.pods.length?d.pods.filter(p=>p.version===v).length:'—');
+let b=el('pods').tBodies[0];b.replaceChildren();for(let p of d.pods)row(b,[p.version,p.pod.slice(-5),p.rate.toFixed(2)]);
+let a=el('alerts').tBodies[0];a.replaceChildren();for(let e of d.events.slice(0,5))row(a,[e.observed.slice(5,19).replace('T',' '),e.state==='firing'?'告警触发':'已恢复',ts(e.starts),ts(e.ends),e.fingerprint],e.state==='firing'?'warn':'ok');
+if(!d.events.length)row(a,['暂无通知','—','—','—','—']);
+let firing=d.events[0]?.state==='firing';put('signal',!d.pods.length?'暂无可用采样':firing?'负载告警中':'当前无活动告警');el('signal').classList.toggle('warn',firing);plot(d.points)
+}catch(e){put('signal','连接中断，请核对采集服务')}finally{setTimeout(refresh,5000)}}refresh()
+</script></html>

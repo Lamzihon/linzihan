@@ -1,0 +1,10 @@
+# 只有本命名空间的快递应用能访问 Redis，灰度与稳定版均有 app 标签。
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: {name: redis-from-flask, namespace: delivery-plus}
+spec:
+  podSelector: {matchLabels: {app: redis}}
+  policyTypes: [Ingress]
+  ingress:
+  - from: [{podSelector: {matchLabels: {app: flask-app}}}]
+    ports: [{protocol: TCP, port: 6379}]

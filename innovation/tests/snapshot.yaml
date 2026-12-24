@@ -1,0 +1,14 @@
+# 指向 Longhorn 本地快照，不依赖远端备份目的地。
+apiVersion: snapshot.storage.k8s.io/v1
+kind: VolumeSnapshotClass
+metadata: {name: course-parcel-snap}
+driver: driver.longhorn.io
+deletionPolicy: Retain
+parameters: {type: snap}
+---
+apiVersion: snapshot.storage.k8s.io/v1
+kind: VolumeSnapshot
+metadata: {name: parcel-before, namespace: delivery-plus}
+spec:
+  volumeSnapshotClassName: course-parcel-snap
+  source: {persistentVolumeClaimName: redis-data}

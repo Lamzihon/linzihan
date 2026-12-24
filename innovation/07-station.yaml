@@ -1,0 +1,63 @@
+# 站点页面和告警入口只共用进程，端口及访问策略分开。
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata: {name: station-events, namespace: delivery-plus}
+spec:
+  storageClassName: course-longhorn
+  accessModes: [ReadWriteOnce]
+  resources: {requests: {storage: 1Gi}}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: station, namespace: delivery-plus}
+spec:
+  replicas: 1
+  strategy: {type: Recreate}
+  selector: {matchLabels: {app: station}}
+  template:
+    metadata: {labels: {app: station}}
+    spec:
+      automountServiceAccountToken: false
+      securityContext: {fsGroup: 10001, runAsNonRoot: true, runAsUser: 10001, seccompProfile: {type: RuntimeDefault}}
+      containers:
+      - name: station
+        image: delivery-lab-wsgi:3.0.2
+        imagePullPolicy: Never
+        command: [python, -B, -u, /opt/station/inbox.py]
+        securityContext: {readOnlyRootFilesystem: true, allowPrivilegeEscalation: false, capabilities: {drop: [ALL]}}
+        ports: [{name: http, containerPort: 8080},{name: notify, containerPort: 9096}]
+        resources:
+          requests: {cpu: 20m, memory: 36Mi}
+          limits: {memory: 136Mi}
+        readinessProbe: {httpGet: {path: /live, port: http}, periodSeconds: 3}
+        volumeMounts:
+        - {name: src, mountPath: /opt/station, readOnly: true}
+        - {name: store, mountPath: /data}
+      volumes:
+      - {name: src, configMap: {name: station-code}}
+      - {name: store, persistentVolumeClaim: {claimName: station-events}}
+---
+apiVersion: v1
+kind: Service
+metadata: {name: station, namespace: delivery-plus}
+spec:
+  selector: {app: station}
+  ports: [{name: http, port: 80, targetPort: http}]
+---
+apiVersion: v1
+kind: Service
+metadata: {name: alert-inbox, namespace: delivery-plus}
+spec:
+  selector: {app: station}
+  ports: [{name: hook, port: 9096, targetPort: notify}]
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: {name: station-ingress, namespace: delivery-plus}
+spec:
+  podSelector: {matchLabels: {app: station}}
+  policyTypes: [Ingress]
+  ingress:
+  - ports: [{protocol: TCP, port: 8080}]
+  - from: [{podSelector: {matchLabels: {app: parcel-alertmanager}}}]
+    ports: [{protocol: TCP, port: 9096}]

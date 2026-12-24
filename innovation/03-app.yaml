@@ -1,0 +1,107 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: flask-app
+  namespace: delivery-plus
+  labels: {app: flask-app, track: v1}
+spec:
+  # 副本数由 HPA 接管，安装时由部署脚本补至 2。
+  selector:
+    matchLabels: {app: flask-app, track: v1}
+  template:
+    metadata: {labels: {app: flask-app, track: v1}}
+    spec:
+      automountServiceAccountToken: false
+      securityContext: {runAsNonRoot: true, seccompProfile: {type: RuntimeDefault}}
+      containers:
+      - name: flask
+        image: delivery-plus:1.0
+        imagePullPolicy: Never
+        command: ["python", "-B", "/opt/innovation/serve.py"]
+        securityContext: {allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, capabilities: {drop: ["ALL"]}}
+        env:
+        - {name: RELEASE, value: v1}
+        - {name: REDIS_HOST, value: redis-service}
+        - {name: REDIS_PORT, value: "6379"}
+        - {name: HOSTNAME, valueFrom: {fieldRef: {fieldPath: metadata.name}}}
+        ports:
+        - {name: http, containerPort: 5000}
+        - {name: metrics, containerPort: 9101}
+        readinessProbe:
+          httpGet: {path: /health, port: http}
+          periodSeconds: 3
+          timeoutSeconds: 2
+        livenessProbe:
+          httpGet: {path: /live, port: http}
+          initialDelaySeconds: 12
+          periodSeconds: 10
+          timeoutSeconds: 2
+        resources:
+          requests: {cpu: 100m, memory: 64Mi}
+          limits: {cpu: 500m, memory: 230Mi}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: flask-service
+  namespace: delivery-plus
+  labels: {monitor: parcel, track: v1}
+spec:
+  selector: {app: flask-app, track: v1}
+  ports:
+  - {name: http, port: 80, targetPort: http}
+  - {name: metrics, port: 9101, targetPort: metrics}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: flask-app-v2
+  namespace: delivery-plus
+  labels: {app: flask-app, track: v2}
+spec:
+  replicas: 1
+  selector:
+    matchLabels: {app: flask-app, track: v2}
+  template:
+    metadata: {labels: {app: flask-app, track: v2}}
+    spec:
+      automountServiceAccountToken: false
+      securityContext: {runAsNonRoot: true, seccompProfile: {type: RuntimeDefault}}
+      containers:
+      - name: flask
+        image: delivery-plus:1.0
+        imagePullPolicy: Never
+        command: ["python", "-B", "/opt/innovation/serve.py"]
+        securityContext: {allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, capabilities: {drop: ["ALL"]}}
+        env:
+        - {name: RELEASE, value: v2}
+        - {name: REDIS_HOST, value: redis-service}
+        - {name: REDIS_PORT, value: "6379"}
+        - {name: HOSTNAME, valueFrom: {fieldRef: {fieldPath: metadata.name}}}
+        ports:
+        - {name: http, containerPort: 5000}
+        - {name: metrics, containerPort: 9101}
+        readinessProbe:
+          httpGet: {path: /health, port: http}
+          periodSeconds: 3
+          timeoutSeconds: 2
+        livenessProbe:
+          httpGet: {path: /live, port: http}
+          initialDelaySeconds: 12
+          periodSeconds: 10
+          timeoutSeconds: 2
+        resources:
+          requests: {cpu: 100m, memory: 64Mi}
+          limits: {cpu: 500m, memory: 230Mi}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: flask-service-v2
+  namespace: delivery-plus
+  labels: {monitor: parcel, track: v2}
+spec:
+  selector: {app: flask-app, track: v2}
+  ports:
+  - {name: http, port: 80, targetPort: http}
+  - {name: metrics, port: 9101, targetPort: metrics}

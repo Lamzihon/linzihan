@@ -1,0 +1,89 @@
+apiVersion: v1
+kind: ServiceAccount
+metadata: {name: parcel-adapter, namespace: delivery-plus}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata: {name: parcel-adapter-auth}
+roleRef: {apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: system:auth-delegator}
+subjects: [{kind: ServiceAccount, name: parcel-adapter, namespace: delivery-plus}]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata: {name: parcel-adapter-auth-reader, namespace: kube-system}
+roleRef: {apiGroup: rbac.authorization.k8s.io, kind: Role, name: extension-apiserver-authentication-reader}
+subjects: [{kind: ServiceAccount, name: parcel-adapter, namespace: delivery-plus}]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata: {name: parcel-adapter-discovery}
+rules:
+- apiGroups: [""]
+  resources: [pods, namespaces]
+  verbs: [get, list, watch]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata: {name: parcel-adapter-discovery}
+roleRef: {apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: parcel-adapter-discovery}
+subjects: [{kind: ServiceAccount, name: parcel-adapter, namespace: delivery-plus}]
+---
+apiVersion: v1
+kind: ConfigMap
+metadata: {name: parcel-adapter, namespace: delivery-plus}
+data:
+  config.yaml: |
+    rules:
+    - seriesQuery: 'delivery_http_requests_total{namespace="delivery-plus",pod!="",outcome="ok"}'
+      resources:
+        overrides:
+          namespace: {resource: namespace}
+          pod: {resource: pod}
+      name:
+        matches: "^delivery_http_requests_total$"
+        as: http_requests_per_second
+      metricsQuery: 'sum(rate(<<.Series>>{<<.LabelMatchers>>,outcome="ok"}[20s])) by (<<.GroupBy>>)'
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: prometheus-adapter, namespace: delivery-plus}
+spec:
+  replicas: 1
+  selector: {matchLabels: {app: prometheus-adapter}}
+  template:
+    metadata: {labels: {app: prometheus-adapter}}
+    spec:
+      serviceAccountName: parcel-adapter
+      securityContext: {runAsNonRoot: true, runAsUser: 10001, fsGroup: 10001}
+      containers:
+      - name: adapter
+        image: registry.k8s.io/prometheus-adapter/prometheus-adapter:v0.12.0
+        imagePullPolicy: IfNotPresent
+        args:
+        - --secure-port=6443
+        - --tls-cert-file=/tls/tls.crt
+        - --tls-private-key-file=/tls/tls.key
+        - --prometheus-url=http://parcel-prom.delivery-plus.svc:9090
+        - --metrics-relist-interval=15s
+        - --metrics-max-age=1m
+        - --config=/etc/adapter/config.yaml
+        ports: [{name: https, containerPort: 6443}]
+        readinessProbe:
+          httpGet: {path: /readyz, port: https, scheme: HTTPS}
+          periodSeconds: 5
+        resources:
+          requests: {cpu: 20m, memory: 55Mi}
+          limits: {memory: 230Mi}
+        volumeMounts:
+        - {name: config, mountPath: /etc/adapter, readOnly: true}
+        - {name: tls, mountPath: /tls, readOnly: true}
+      volumes:
+      - {name: config, configMap: {name: parcel-adapter}}
+      - {name: tls, secret: {secretName: parcel-adapter-tls, defaultMode: 288}}
+---
+apiVersion: v1
+kind: Service
+metadata: {name: parcel-adapter, namespace: delivery-plus}
+spec:
+  selector: {app: prometheus-adapter}
+  ports: [{name: https, port: 443, targetPort: 6443}]
